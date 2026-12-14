@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101311">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Calorie AI">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Calorie AI</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">PERSONAL NUTRITION</div>
+        <h1>Calorie <span>AI</span></h1>
+      </div>
+      <button class="avatar" id="settingsButton" aria-label="Настройки">✦</button>
+    </header>
+
+    <main>
+      <section class="view active" id="homeView">
+        <div class="date-line" id="todayLabel"></div>
+        <div class="hero-card">
+          <div class="hero-copy">
+            <div class="eyebrow">СЕГОДНЯ В ДНЕВНИКЕ</div>
+            <div class="calorie-number"><span id="homeCalories">0</span><small> ккал</small></div>
+            <div class="muted">Сумма добавленных продуктов</div>
+          </div>
+          <div class="ring" aria-label="Калории за день"><div class="ring-inner"><span>●</span><small>дневник</small></div></div>
+        </div>
+        <div class="section-heading"><h2>Баланс БЖУ</h2><span class="muted">за сегодня</span></div>
+        <div class="macro-grid">
+          <div class="macro-card"><div class="macro-dot protein"></div><span>Белки</span><b id="homeProtein">0 г</b></div>
+          <div class="macro-card"><div class="macro-dot fat"></div><span>Жиры</span><b id="homeFat">0 г</b></div>
+          <div class="macro-card"><div class="macro-dot carbs"></div><span>Углеводы</span><b id="homeCarbs">0 г</b></div>
+        </div>
+        <div class="section-heading"><h2>Быстро добавить</h2></div>
+        <div class="quick-grid">
+          <button class="quick-card" data-go="scannerView"><span class="quick-icon">⌗</span><b>Сканировать</b><small>Фото еды</small></button>
+          <button class="quick-card" data-go="searchView"><span class="quick-icon">⌕</span><b>Найти продукт</b><small>По названию</small></button>
+          <button class="quick-card" data-go="diaryView"><span class="quick-icon">＋</span><b>Дневник</b><small>Мои записи</small></button>
+        </div>
+        <div class="section-heading"><h2>Последние записи</h2><button class="text-button" data-go="diaryView">Все</button></div>
+        <div id="recentEntries" class="entry-list"><div class="empty-state">Пока записей нет. Добавь первый продукт.</div></div>
+      </section>
+
+      <section class="view" id="diaryView">
+        <div class="page-title"><div class="eyebrow">ТВОЁ ПИТАНИЕ</div><h2>Дневник</h2></div>
+        <div class="day-card"><span>Сегодня</span><b id="diaryDate"></b><strong id="diaryCalories">0 ккал</strong></div>
+        <div id="diaryEntries" class="entry-list"></div>
+      </section>
+
+      <section class="view" id="scannerView">
+        <div class="page-title"><div class="eyebrow">УМНЫЙ АНАЛИЗ</div><h2>Сканер еды</h2></div>
+        <div class="scanner-card">
+          <div class="scanner-symbol">✧</div>
+          <h3>Что у тебя на тарелке?</h3>
+          <p>Выбери или сфотографируй блюдо. Подключение настоящего AI-анализа будет следующим этапом после настройки защищённого серверного API.</p>
+          <label class="primary-button file-button">Выбрать фото<input id="foodPhoto" type="file" accept="image/*" capture="environment"></label>
+          <img id="photoPreview" class="photo-preview hidden" alt="Предпросмотр выбранной еды">
+          <div id="scanStatus" class="muted small">Фотография пока остаётся на этом устройстве.</div>
+        </div>
+        <div class="notice"><b>Важно</b><p>Оценка калорийности по фотографии приблизительная. Перед сохранением результат можно будет отредактировать.</p></div>
+      </section>
+
+      <section class="view" id="searchView">
+        <div class="page-title"><div class="eyebrow">БАЗА ПРОДУКТОВ</div><h2>Найти продукт</h2></div>
+        <div class="search-wrap"><span>⌕</span><input id="productSearch" type="search" placeholder="Название или бренд"><button id="searchButton">Найти</button></div>
+        <div class="muted small source-note">Источник: Open Food Facts. Данные могут быть неполными — проверяй этикетку.</div>
+        <div id="searchResults" class="result-list"><div class="empty-state">Введи название продукта или открой поиск по штрихкоду.</div></div>
+        <div class="barcode-row"><input id="barcodeInput" inputmode="numeric" placeholder="Штрихкод EAN-13"><button id="barcodeButton" class="secondary-button">Найти код</button></div>
+      </section>
+
+      <section class="view" id="statsView">
+        <div class="page-title"><div class="eyebrow">ОБЗОР</div><h2>Статистика</h2></div>
+        <div class="stat-card"><span class="muted">Записей сегодня</span><b id="statsCount">0</b></div>
+        <div class="stat-card"><span class="muted">Калорий за сегодня</span><b id="statsCalories">0 ккал</b></div>
+        <p class="muted small">Статистика отражает только продукты, которые ты добавил(а) в дневник. Это информационный инструмент, а не оценка качества питания.</p>
+      </section>
+
+      <section class="view" id="profileView">
+        <div class="page-title"><div class="eyebrow">НАСТРОЙКИ</div><h2>Профиль</h2></div>
+        <div class="settings-card">
+          <div class="setting-row"><div><b>Calorie AI Personal</b><small>Личный дневник питания</small></div><span class="status-pill">Локально</span></div>
+          <div class="setting-row"><div><b>Хранение данных</b><small>На этом устройстве в браузере</small></div><span>⌂</span></div>
+          <button id="exportButton" class="secondary-button full">Экспортировать дневник</button>
+          <button id="clearButton" class="danger-button full">Удалить все записи</button>
+        </div>
+        <div class="notice"><b>Конфиденциальность</b><p>Записи дневника сохраняются локально. Поиск продуктов обращается к Open Food Facts. Пока серверный AI не подключён, фотографии никуда не отправляются.</p></div>
+        <button id="installHelpButton" class="text-button install-link">Как установить на экран «Домой»</button>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="Основная навигация">
+      <button class="tab active" data-tab="homeView"><span>⌂</span><small>Главная</small></button>
+      <button class="tab" data-tab="diaryView"><span>▤</span><small>Дневник</small></button>
+      <button class="tab scan-tab" data-tab="scannerView"><span>✧</span><small>Сканер</small></button>
+      <button class="tab" data-tab="statsView"><span>▥</span><small>Статистика</small></button>
+      <button class="tab" data-tab="profileView"><span>◉</span><small>Профиль</small></button>
+    </nav>
+  </div>
+
+  <dialog id="addDialog">
+    <form method="dialog" id="addForm">
+      <div class="dialog-head"><div><div class="eyebrow">ДОБАВЛЕНИЕ</div><h2 id="addTitle">Продукт</h2></div><button class="close-button" value="cancel">×</button></div>
+      <label>Приём пищи<select id="mealSelect"><option>Завтрак</option><option>Обед</option><option>Ужин</option><option>Перекус</option></select></label>
+      <label>Количество, г<input id="amountInput" type="number" min="1" value="100" required></label>
+      <div class="nutrition-grid">
+        <label>Ккал / 100 г<input id="kcalInput" type="number" min="0" step="0.1" value="0"></label>
+        <label>Белки, г<input id="proteinInput" type="number" min="0" step="0.1" value="0"></label>
+        <label>Жиры, г<input id="fatInput" type="number" min="0" step="0.1" value="0"></label>
+        <label>Углеводы, г<input id="carbsInput" type="number" min="0" step="0.1" value="0"></label>
+      </div>
+      <button id="saveEntryButton" class="primary-button full" value="default">Сохранить в дневник</button>
+    </form>
+  </dialog>
+
+  <dialog id="installDialog">
+    <div class="dialog-head"><div><div class="eyebrow">CALORIE AI</div><h2>На экран «Домой»</h2></div><button class="close-button" id="closeInstall">×</button></div>
+    <ol class="install-steps"><li>Открой эту ссылку в <b>Safari</b>.</li><li>Нажми кнопку <b>«Поделиться»</b>.</li><li>Выбери <b>«На экран Домой»</b>.</li><li>Нажми <b>«Добавить»</b>.</li></ol>
+    <p class="muted small">Установка PWA на iPhone выполняется через Safari.</p>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

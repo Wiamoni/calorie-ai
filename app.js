@@ -1,0 +1,42 @@
+const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
+const DB_NAME='calorie-ai-personal', STORE='entries';
+let db, selectedProduct=null, toastTimer;
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function tx(mode='readonly'){return db.transaction(STORE,mode).objectStore(STORE);}
+function allEntries(){return new Promise((resolve,reject)=>{const r=tx().getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});}
+function putEntry(item){return new Promise((resolve,reject)=>{const r=tx('readwrite').put(item);r.onsuccess=resolve;r.onerror=()=>reject(r.error);});}
+function deleteEntry(id){return new Promise((resolve,reject)=>{const r=tx('readwrite').delete(id);r.onsuccess=resolve;r.onerror=()=>reject(r.error);});}
+function todayKey(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function fmtDate(){return new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long'}).format(new Date());}
+function num(v){return Number(v)||0;}
+function showToast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2300);}
+function go(view){$$('.view').forEach(v=>v.classList.toggle('active',v.id===view));$$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===view));window.scrollTo({top:0,behavior:'smooth'});}
+$$('.tab').forEach(b=>b.addEventListener('click',()=>go(b.dataset.tab)));
+$$('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
+$('#settingsButton').addEventListener('click',()=>go('profileView'));
+$('#todayLabel').textContent=fmtDate();$('#diaryDate').textContent=fmtDate();
+async function refresh(){
+ const all=await allEntries(), today=all.filter(x=>x.date===todayKey());
+ const totals=today.reduce((a,x)=>{a.kcal+=x.kcal;a.protein+=x.protein;a.fat+=x.fat;a.carbs+=x.carbs;return a;},{kcal:0,protein:0,fat:0,carbs:0});
+ $('#homeCalories').textContent=Math.round(totals.kcal);$('#homeProtein').textContent=totals.protein.toFixed(1)+' г';$('#homeFat').textContent=totals.fat.toFixed(1)+' г';$('#homeCarbs').textContent=totals.carbs.toFixed(1)+' г';
+ $('#diaryCalories').textContent=Math.round(totals.kcal)+' ккал';$('#statsCalories').textContent=Math.round(totals.kcal)+' ккал';$('#statsCount').textContent=today.length;
+ const render=(items)=>items.length?items.sort((a,b)=>b.createdAt-a.createdAt).map(x=>`<div class="entry-item"><div class="entry-main"><b>${escapeHTML(x.name)}</b><small>${escapeHTML(x.meal)} · ${x.amount} г · ${new Date(x.createdAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</small></div><div class="entry-side"><b>${Math.round(x.kcal)} ккал</b><button data-delete="${x.id}">Удалить</button></div></div>`).join(''):'<div class="empty-state">Записей пока нет.</div>';
+ $('#recentEntries').innerHTML=render(today.slice(0,4));$('#diaryEntries').innerHTML=render(today);
+ $$('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{await deleteEntry(b.dataset.delete);await refresh();showToast('Запись удалена');}));
+}
+function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function openAdd(product){selectedProduct=product;$('#addTitle').textContent=product.name;$('#amountInput').value=100;$('#kcalInput').value=num(product.kcal).toFixed(1);$('#proteinInput').value=num(product.protein).toFixed(1);$('#fatInput').value=num(product.fat).toFixed(1);$('#carbsInput').value=num(product.carbs).toFixed(1);$('#addDialog').showModal();}
+$('#addForm').addEventListener('submit',async e=>{if(e.submitter?.value==='cancel')return;e.preventDefault();const amount=num($('#amountInput').value);if(amount<=0){showToast('Укажи корректный вес');return;}const factor=amount/100;const entry={id:crypto.randomUUID(),name:selectedProduct.name,meal:$('#mealSelect').value,amount,kcal:num($('#kcalInput').value)*factor,protein:num($('#proteinInput').value)*factor,fat:num($('#fatInput').value)*factor,carbs:num($('#carbsInput').value)*factor,date:todayKey(),createdAt:Date.now()};await putEntry(entry);$('#addDialog').close();await refresh();showToast('Добавлено в дневник');go('diaryView');});
+async function searchProducts(q){if(!q.trim())return;$('#searchResults').innerHTML='<div class="empty-state">Ищем в базе продуктов…</div>';try{const url='https://world.openfoodfacts.org/cgi/search.pl?search_terms='+encodeURIComponent(q)+'&search_simple=1&action=process&json=1&page_size=12&fields=code,product_name,brands,image_front_small_url,nutriments';const res=await fetch(url,{headers:{'Accept':'application/json'}});if(!res.ok)throw new Error('HTTP '+res.status);const data=await res.json();renderProducts(data.products||[]);}catch(e){$('#searchResults').innerHTML='<div class="empty-state">Не удалось подключиться к базе. Проверь интернет и попробуй ещё раз.</div>';}}
+function productFrom(p){const n=p.nutriments||{};return{name:p.product_name||'Продукт без названия',kcal:n['energy-kcal_100g']??(num(n['energy-kj_100g'])/4.184),protein:n.proteins_100g,fat:n.fat_100g,carbs:n.carbohydrates_100g};}
+function renderProducts(products){if(!products.length){$('#searchResults').innerHTML='<div class="empty-state">Ничего не найдено. Попробуй другое название или штрихкод.</div>';return;}$('#searchResults').innerHTML=products.map((p,i)=>{const x=productFrom(p);return `<div class="result-item"><img class="product-thumb" src="${p.image_front_small_url||''}" alt="" onerror="this.style.visibility='hidden'"><div class="product-info"><b>${escapeHTML(x.name)}</b><small>${escapeHTML(p.brands||'Производитель не указан')} · ${Math.round(num(x.kcal))} ккал / 100 г</small></div><button data-add-product="${i}">＋</button></div>`;}).join('');const map=products.map(productFrom);$$('[data-add-product]').forEach(b=>b.addEventListener('click',()=>openAdd(map[Number(b.dataset.addProduct)])));}
+$('#searchButton').addEventListener('click',()=>searchProducts($('#productSearch').value));$('#productSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchProducts(e.target.value);});
+async function searchBarcode(code){if(!/^\d{8,14}$/.test(code)){showToast('Проверь штрихкод');return;}$('#searchResults').innerHTML='<div class="empty-state">Ищем штрихкод…</div>';try{const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);const d=await r.json();if(d.status!==1)throw new Error('not found');const p=d.product;renderProducts([p]);}catch(e){$('#searchResults').innerHTML='<div class="empty-state">Продукт по этому штрихкоду не найден.</div>';}}
+$('#barcodeButton').addEventListener('click',()=>searchBarcode($('#barcodeInput').value.trim()));
+$('#foodPhoto').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(!f.type.startsWith('image/')){showToast('Выбери изображение');return;}if(f.size>12*1024*1024){showToast('Файл больше 12 МБ');return;}const url=URL.createObjectURL(f);$('#photoPreview').src=url;$('#photoPreview').classList.remove('hidden');$('#scanStatus').textContent='Фото выбрано. Оно не отправлялось на сервер: AI-интеграция будет подключена после настройки защищённого backend.';});
+$('#exportButton').addEventListener('click',async()=>{const data=await allEntries();const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='calorie-ai-diary.json';a.click();URL.revokeObjectURL(url);showToast('Экспорт подготовлен');});
+$('#clearButton').addEventListener('click',async()=>{if(!confirm('Удалить все записи дневника на этом устройстве? Это действие нельзя отменить.'))return;const items=await allEntries();for(const x of items)await deleteEntry(x.id);await refresh();showToast('Дневник очищен');});
+$('#installHelpButton').addEventListener('click',()=>$('#installDialog').showModal());$('#closeInstall').addEventListener('click',()=>$('#installDialog').close());
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+(async()=>{try{db=await openDB();await refresh();}catch(e){showToast('Локальное хранилище недоступно');}})();
